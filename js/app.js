@@ -296,16 +296,15 @@
 
   // 1) Traductor integrado del navegador (Chrome/Edge, en el equipo)
   const nativeTr = {};
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
   async function nativeTranslator(src, tgt) {
     if (!('Translator' in self)) return null;
     const k = src + '>' + tgt;
     if (nativeTr[k]) return nativeTr[k];
-    const av = await Translator.availability({ sourceLanguage: src, targetLanguage: tgt });
-    if (av === 'unavailable') return null;
-    nativeTr[k] = await Translator.create({
-      sourceLanguage: src, targetLanguage: tgt,
-      monitor(m) { m.addEventListener('downloadprogress', (e) => { $('detail').textContent = `Descargando el traductor: ${Math.round(e.loaded * 100)} %`; }); },
-    });
+    // Algunos navegadores anuncian el traductor pero no responden: no esperar de más
+    const av = await timeout(Translator.availability({ sourceLanguage: src, targetLanguage: tgt }), 4000);
+    if (av !== 'available') return null;
+    nativeTr[k] = await timeout(Translator.create({ sourceLanguage: src, targetLanguage: tgt }), 8000);
     return nativeTr[k];
   }
   // Preparar el traductor en cuanto el usuario elige idioma (el navegador lo exige tras un clic)
@@ -335,7 +334,7 @@
   async function translateTexts(texts, src, tgt) {
     try {
       const nt = await nativeTranslator(src, tgt);
-      if (nt) { const out = []; for (let i = 0; i < texts.length; i++) { out.push(await nt.translate(texts[i])); bar((i + 1) / texts.length); } return out; }
+      if (nt) { const out = []; for (let i = 0; i < texts.length; i++) { out.push(await timeout(nt.translate(texts[i]), 20000)); bar((i + 1) / texts.length); } return out; }
     } catch {}
     const models = [];
     if (src !== 'en') { if (!TO_EN[src]) throw new Error(`no hay traductor sin conexión desde el ${LNAME[src] || src}`); models.push(TO_EN[src]); }
