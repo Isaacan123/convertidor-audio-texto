@@ -30,11 +30,48 @@
 
   /* ---------- Carga del archivo ---------- */
   const drop = $('drop');
-  drop.addEventListener('click', (e) => { if (!e.target.closest('button,label')) $('file').click(); });
-  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
-  ['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
-  drop.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) start(f); });
+  drop.addEventListener('click', (e) => { if (!e.target.closest('button,label,form')) $('file').click(); });
+  drop.addEventListener('keydown', (e) => { if (e.target === drop && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('file').click(); } });
+  // Soltar en cualquier parte de la página: archivos o enlaces arrastrados desde otra pestaña
+  let dragDepth = 0;
+  const isAudio = (f) => f && (/^(audio|video)\//.test(f.type) || /\.(mp3|wav|m4a|ogg|oga|opus|webm|flac|aac|mp4|mov|amr|3gp)$/i.test(f.name || ''));
+  document.addEventListener('dragenter', (e) => { if (![...e.dataTransfer.types].some((t) => t === 'Files' || t === 'text/uri-list')) return; e.preventDefault(); dragDepth++; $('dropall').classList.add('show'); drop.classList.add('over'); });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropall').classList.remove('show'); drop.classList.remove('over'); } });
+  document.addEventListener('drop', (e) => {
+    e.preventDefault(); dragDepth = 0; $('dropall').classList.remove('show'); drop.classList.remove('over');
+    const f = [...e.dataTransfer.files].find(isAudio) || e.dataTransfer.files[0];
+    if (f) return isAudio(f) ? start(f) : toast('Ese archivo no parece ser un audio');
+    const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n').find((l) => /^https?:/i.test(l.trim()));
+    if (url) fromUrl(url.trim());
+  });
+  // Pegar con Ctrl+V / ⌘+V: un archivo copiado o un enlace
+  document.addEventListener('paste', (e) => {
+    if (e.target.closest && e.target.closest('[contenteditable], textarea, input:not(#link)')) return;
+    const files = [...(e.clipboardData?.files || [])];
+    const f = files.find(isAudio);
+    if (f) { e.preventDefault(); return start(f); }
+    if (files.length) { e.preventDefault(); return toast('Lo que pegaste no es un audio'); }
+    const txt = (e.clipboardData?.getData('text') || '').trim();
+    if (e.target.id !== 'link' && /^https?:\/\/\S+$/i.test(txt)) { e.preventDefault(); $('link').value = txt; fromUrl(txt); }
+  });
+  $('link-form').addEventListener('submit', (e) => { e.preventDefault(); const u = $('link').value.trim(); if (u) fromUrl(u); });
+
+  async function fromUrl(url) {
+    if (/youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|spotify\.com/i.test(url)) return toast('Ese sitio no permite tomar su audio. Descárgalo y arrástralo aquí.');
+    if (/drive\.google\.com\/file\/d\/([^/]+)/.test(url)) url = 'https://drive.google.com/uc?export=download&id=' + url.match(/\/d\/([^/]+)/)[1];
+    toast('Descargando el audio del enlace…');
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(res.status);
+      const blob = await res.blob();
+      if (!/^(audio|video)\//.test(blob.type) && !/\.(mp3|wav|m4a|ogg|opus|webm|flac|aac|mp4)(\?|$)/i.test(url)) throw new Error('tipo');
+      const name = decodeURIComponent(new URL(url).pathname.split('/').pop() || 'audio') || 'audio';
+      start(new File([blob], name, { type: blob.type || 'audio/mpeg' }));
+    } catch (err) {
+      toast(err.message === 'tipo' ? 'El enlace no lleva a un archivo de audio' : 'Ese sitio no deja leer el audio desde otra página. Descárgalo y arrástralo aquí.');
+    }
+  }
   $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) start(f); $('file').value = ''; });
   $('demo').addEventListener('click', runDemo);
   $('again').addEventListener('click', () => { $('resultado').hidden = true; $('trabajo').hidden = true; $('inicio').scrollIntoView({ behavior: 'smooth' }); });
