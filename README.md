@@ -7,6 +7,7 @@ Sube un audio y recibe el texto **bien redactado**: transcripción completa, res
 ## Qué hace
 
 - **Sin descargar nada**: arrastra el audio a cualquier parte de la página (también desde otra pestaña o desde WhatsApp Web), pégalo con Ctrl+V / ⌘+V o pega el enlace directo de un archivo de audio (incluidos enlaces públicos de Google Drive).
+- **YouTube, Facebook, TikTok e Instagram**: en la pestaña "YouTube y redes" pegas el enlace, se abre el video y VozClara graba el audio de esa pestaña mientras se reproduce; al terminar lo transcribe. Funciona en Chrome y Edge de computadora. (Estos sitios no permiten bajar su audio directamente desde otra página).
 - **Transcribe** audios MP3, WAV, M4A, OGG, WEBM, FLAC y videos MP4 con [Whisper](https://github.com/openai/whisper), ejecutado en tu navegador con [Transformers.js](https://github.com/huggingface/transformers.js).
 - **Redacta** el texto: quita muletillas ("eh", "mmm", "este,") y palabras repetidas, corrige mayúsculas y signos (incluidos ¿ y ¡) y lo ordena en párrafos.
 - **Resume**: resumen, puntos clave, temas principales y una lista de cifras, fechas y datos.

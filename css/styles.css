@@ -166,3 +166,8 @@ audio { width: min(100%, 360px); height: 44px; }
 .dropall { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: light-dark(#ffd84ae6, #111110e6); border: 4px dashed var(--rec); }
 .dropall span { font: 700 clamp(26px, 4vw, 40px) "Instrument Sans", sans-serif; color: var(--ink); }
 .dropall.show { display: grid; }
+.link.wide { width: 100%; max-width: none; }
+.howto { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 15px; }
+.howto b { font-weight: 600; }
+.tab-state { color: var(--soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .modes { display: flex; width: 100%; border-radius: 16px; } .mode { flex: 1 1 0; padding: 0 8px; font-size: 14px; border-radius: 12px; line-height: 1.2; } }

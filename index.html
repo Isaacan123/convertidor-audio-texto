@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=4">
+  <link rel="stylesheet" href="css/styles.css?v=5">
 </head>
 <body>
   <header class="top">
@@ -28,6 +28,7 @@
         <div class="modes" role="tablist" aria-label="Modo">
           <button role="tab" class="mode" id="m-subir" aria-selected="true" aria-controls="drop">Subir audio</button>
           <button role="tab" class="mode" id="m-dictar" aria-selected="false" aria-controls="dictado">Dictar en vivo</button>
+          <button role="tab" class="mode" id="m-redes" aria-selected="false" aria-controls="redes">YouTube y redes</button>
         </div>
 
         <div class="drop" id="drop" tabindex="0" role="tabpanel" aria-describedby="drop-hint">
@@ -61,6 +62,28 @@
           </div>
           <div class="dict-text" id="dict-text" contenteditable="true" spellcheck="true" data-ph="Tu dictado aparecerá aquí. Di “punto”, “coma” o “nuevo párrafo” para puntuar."></div>
           <span class="dict-hint">Al terminar se redacta el texto y se descarga un archivo .md con el resumen, los puntos clave y el texto completo.</span>
+        </div>
+
+        <div class="drop dict" id="redes" role="tabpanel" hidden>
+          <div class="dict-info">
+            <strong>Transcribe videos de YouTube, Facebook, TikTok o Instagram</strong>
+            <span>VozClara graba el audio de la pestaña mientras el video se reproduce y luego lo transcribe.</span>
+          </div>
+          <form class="link wide" id="social-form">
+            <input type="url" id="social-link" placeholder="Pega el enlace del video" aria-label="Enlace del video" inputmode="url">
+            <button class="btn ghost" type="submit">Abrir video</button>
+          </form>
+          <ol class="howto">
+            <li>Pega el enlace y pulsa <b>Abrir video</b>. Se abre en otra pestaña; ponlo en pausa al inicio.</li>
+            <li>Vuelve aquí y pulsa <b>Grabar audio de la pestaña</b>. Elige la pestaña del video y deja activado <b>Compartir audio de la pestaña</b>.</li>
+            <li>Reproduce el video completo. Al terminar pulsa <b>Detener y transcribir</b> (o deja de compartir).</li>
+          </ol>
+          <div class="dict-top">
+            <button class="btn primary" type="button" id="tab-rec">Grabar audio de la pestaña</button>
+            <button class="btn ghost" type="button" id="tab-stop" disabled>Detener y transcribir</button>
+            <span class="tab-state"><span id="tab-time">0:00</span> · <span id="tab-state">Listo para grabar</span></span>
+          </div>
+          <span class="dict-hint">Funciona en Chrome y Edge de computadora. En celulares los navegadores no permiten grabar otra pestaña: descarga el video y súbelo en “Subir audio”.</span>
         </div>
 
         <div class="options">
@@ -201,6 +224,6 @@
 
   <div class="dropall" id="dropall" aria-hidden="true"><span>Suelta el audio aquí</span></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="js/app.js?v=4"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>

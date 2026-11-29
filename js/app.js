@@ -57,8 +57,9 @@
   });
   $('link-form').addEventListener('submit', (e) => { e.preventDefault(); const u = $('link').value.trim(); if (u) fromUrl(u); });
 
+  const SOCIAL = /youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|vimeo\.com|twitch\.tv|spotify\.com/i;
   async function fromUrl(url) {
-    if (/youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|spotify\.com/i.test(url)) return toast('Ese sitio no permite tomar su audio. Descárgalo y arrástralo aquí.');
+    if (SOCIAL.test(url)) { setMode($('m-redes')); $('social-link').value = url; $('redes').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Para este sitio graba el audio de la pestaña: sigue los 3 pasos'); }
     if (/drive\.google\.com\/file\/d\/([^/]+)/.test(url)) url = 'https://drive.google.com/uc?export=download&id=' + url.match(/\/d\/([^/]+)/)[1];
     toast('Descargando el audio del enlace…');
     try {
@@ -78,13 +79,13 @@
 
 
   /* ---------- Modos: subir / dictar ---------- */
-  const modes = [$('m-subir'), $('m-dictar')];
+  const modes = [$('m-subir'), $('m-dictar'), $('m-redes')];
   function setMode(btn) { modes.forEach((m) => { const on = m === btn; m.setAttribute('aria-selected', on); m.tabIndex = on ? 0 : -1; $(m.getAttribute('aria-controls')).hidden = !on; }); store.set('vc-mode', btn.id); }
   modes.forEach((m, i) => {
     m.addEventListener('click', () => setMode(m));
-    m.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = modes[1 - i]; setMode(n); n.focus(); } });
+    m.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = modes[(i + d + modes.length) % modes.length]; setMode(n); n.focus(); } });
   });
-  if (store.get('vc-mode') === 'm-dictar') setMode($('m-dictar'));
+  { const mm = store.get('vc-mode'); if (mm && $(mm)) setMode($(mm)); }
 
   /* ---------- Dictado en vivo ---------- */
   const SRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -197,6 +198,50 @@
   $('rec').addEventListener('click', () => (dict.on ? dictStop() : dictStart()));
   $('dict-pause').addEventListener('click', dictPause);
   $('dict-stop').addEventListener('click', dictStop);
+
+
+  /* ---------- Grabar el audio de otra pestaña (YouTube, Facebook, TikTok, Instagram…) ---------- */
+  const tabRec = { media: null, stream: null, parts: [], t0: 0, timer: null };
+  $('social-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const u = $('social-link').value.trim();
+    if (!/^https?:\/\//i.test(u)) return toast('Pega un enlace que empiece con https://');
+    const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    $('tab-state').textContent = 'Video abierto: ahora pulsa “Grabar audio de la pestaña”';
+  });
+  async function tabStart() {
+    if (!navigator.mediaDevices?.getDisplayMedia) return toast('Tu navegador no permite grabar otra pestaña. Usa Chrome o Edge en computadora.');
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, preferCurrentTab: false, selfBrowserSurface: 'exclude', systemAudio: 'include', surfaceSwitching: 'include' });
+    } catch { return toast('No se compartió ninguna pestaña'); }
+    const audio = stream.getAudioTracks();
+    if (!audio.length) { stream.getTracks().forEach((t) => t.stop()); return toast('Falta el audio: activa “Compartir audio de la pestaña” al elegirla'); }
+    tabRec.stream = stream; tabRec.parts = [];
+    tabRec.media = new MediaRecorder(new MediaStream(audio));
+    tabRec.media.ondataavailable = (e) => { if (e.data.size) tabRec.parts.push(e.data); };
+    tabRec.media.start(1000);
+    stream.getTracks().forEach((t) => t.addEventListener('ended', tabStop));
+    tabRec.t0 = performance.now();
+    tabRec.timer = setInterval(() => { $('tab-time').textContent = fmtTime((performance.now() - tabRec.t0) / 1000); }, 250);
+    $('tab-state').textContent = 'Grabando… reproduce el video';
+    $('tab-rec').disabled = true; $('tab-stop').disabled = false;
+  }
+  async function tabStop() {
+    const m = tabRec.media; if (!m || m.state === 'inactive') return;
+    clearInterval(tabRec.timer);
+    const blob = await new Promise((res) => { m.onstop = () => res(new Blob(tabRec.parts, { type: m.mimeType || 'audio/webm' })); m.stop(); });
+    tabRec.stream.getTracks().forEach((t) => t.stop());
+    tabRec.media = null;
+    $('tab-rec').disabled = false; $('tab-stop').disabled = true;
+    $('tab-state').textContent = 'Grabación terminada';
+    if (blob.size < 2000) return toast('No se grabó audio. ¿Se estaba reproduciendo el video?');
+    let host = 'video';
+    try { host = new URL($('social-link').value.trim()).hostname.replace(/^www\./, '').split('.')[0]; } catch {}
+    start(new File([blob], `${host}_${new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-')}.webm`, { type: blob.type }));
+  }
+  $('tab-rec').addEventListener('click', tabStart);
+  $('tab-stop').addEventListener('click', tabStop);
 
   /* ---------- Pasos de progreso ---------- */
   function step(name, title, detail) {
