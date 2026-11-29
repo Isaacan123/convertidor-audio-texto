@@ -10,6 +10,7 @@ Sube un audio y recibe el texto **bien redactado**: transcripción completa, res
 - **Redacta** el texto: quita muletillas ("eh", "mmm", "este,") y palabras repetidas, corrige mayúsculas y signos (incluidos ¿ y ¡) y lo ordena en párrafos.
 - **Resume**: resumen, puntos clave, temas principales y una lista de cifras, fechas y datos.
 - **Dictado en vivo**: pulsa el botón rojo, habla y ve el texto aparecer. Di "punto", "coma" o "nuevo párrafo" para puntuar. Al terminar se redacta y se descarga un archivo `.md` con resumen, puntos clave y texto completo. Si tu navegador no ofrece texto en vivo (por ejemplo Firefox), se graba y se transcribe con Whisper al terminar.
+- **Traductor de audio**: elige en "Entregar el texto en" el idioma que necesitas (español, inglés, francés, portugués, italiano, alemán, chino, japonés, coreano, árabe o ruso) y recibes la transcripción, el resumen y el `.md` ya traducidos, con el texto original aparte. Usa el traductor integrado de Chrome/Edge cuando existe; si no, descarga un modelo abierto de traducción (Opus-MT) que corre en tu navegador. Con la clave de IA la traducción es más natural.
 - **Marcas de tiempo**: toca cualquier tiempo para escuchar ese fragmento.
 - **Exporta** a Markdown, texto plano y subtítulos `.srt`, o copia todo con un clic.
 - **Privado**: los audios que subes nunca salen de tu equipo. El dictado en vivo usa el reconocimiento de voz del navegador (en Chrome y Edge lo procesa el servicio de voz del navegador).

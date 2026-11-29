@@ -229,17 +229,35 @@
   async function finish(chunks, duration, name, demo, dictation) {
     step('write', 'Redactando el texto…', '');
     bar(1);
-    const raw = chunks.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
+    const join = (cs) => cs.map((c) => c.text).join(' ').replace(/\s+/g, ' ').trim();
+    const raw = join(chunks);
     if (!raw) { if (dictation) return toast('No se detectó voz en el dictado.'); return fail('No se detectó voz en el audio.'); }
-    let result = localWrite(raw);
+    const src = sourceLang(raw), tgt = $('target').value;
+    const needTr = !!tgt && tgt !== src;
     let note = demo ? 'Este es un ejemplo con una reunión inventada, para que veas cómo queda el resultado.' : '';
+    let result = null, outChunks = chunks;
     const key = $('apikey').value.trim();
     if (key && !demo) {
-      $('detail').textContent = 'Mejorando la redacción con IA';
-      try { result = { ...result, ...(await aiWrite(raw, key)), ai: true }; note = 'Redactado con IA (Claude).'; }
-      catch (e) { note = 'La redacción con IA no respondió (' + e.message + '). Se muestra la redacción automática del navegador.'; }
+      $('detail').textContent = needTr ? 'Redactando y traduciendo con IA' : 'Mejorando la redacción con IA';
+      try { result = { ...localWrite(raw), ...(await aiWrite(raw, key, needTr ? LNAME[tgt] : null)), ai: true }; note = needTr ? `Redactado y traducido al ${LNAME[tgt]} con IA (Claude).` : 'Redactado con IA (Claude).'; }
+      catch (e) { note = 'La IA no respondió (' + e.message + '). Se usa la redacción automática del navegador.'; }
     }
-    result.chunks = chunks; result.duration = duration; result.name = name; result.raw = raw;
+    if (!result) {
+      if (needTr) {
+        step('write', `Traduciendo al ${LNAME[tgt]}…`, '');
+        if (dictation) toast(`Traduciendo al ${LNAME[tgt]}…`);
+        try {
+          const texts = await translateTexts(chunks.map((c) => c.text), src, tgt);
+          outChunks = chunks.map((c, i) => ({ ...c, text: (texts[i] ?? c.text).trim() })).filter((c) => c.text);
+          note = (note ? note + ' ' : '') + `Traducido del ${LNAME[src] || src} al ${LNAME[tgt]}.`;
+        } catch (e) { note = (note ? note + ' ' : '') + 'No se pudo traducir: ' + e.message; }
+      }
+      result = localWrite(join(outChunks), outChunks !== chunks ? tgt : src);
+    }
+    const translated = needTr && (result.ai || outChunks !== chunks);
+    result.original = translated ? localWrite(raw).paragraphs : null;
+    result.src = src; result.tgt = translated ? tgt : src;
+    result.chunks = outChunks; result.duration = duration; result.name = name; result.raw = raw;
     state.result = result;
     render(result, note);
     if (dictation) setTimeout(() => { download(asMarkdown(), 'md', 'text/markdown'); toast('Archivo .md creado'); }, 400);
@@ -248,8 +266,94 @@
     $('detail').textContent = '';
   }
 
+  /* ---------- Traducción ---------- */
+  const LNAME = { es: 'español', en: 'inglés', fr: 'francés', pt: 'portugués', it: 'italiano', de: 'alemán', zh: 'chino', ja: 'japonés', ko: 'coreano', ar: 'árabe', ru: 'ruso' };
+  const WHISPER2ISO = { spanish: 'es', english: 'en', portuguese: 'pt', french: 'fr', italian: 'it', german: 'de' };
+  // Modelos abiertos (Opus-MT) para traducir sin internet cuando el navegador no trae traductor
+  const TO_EN = { es: 'Xenova/opus-mt-es-en', fr: 'Xenova/opus-mt-fr-en', de: 'Xenova/opus-mt-de-en', it: 'Xenova/opus-mt-it-en', ru: 'Xenova/opus-mt-ru-en', zh: 'Xenova/opus-mt-zh-en', ar: 'Xenova/opus-mt-ar-en', ja: 'Xenova/opus-mt-jap-en', ko: 'Xenova/opus-mt-ko-en', pt: 'Xenova/opus-mt-mul-en' };
+  const FROM_EN = { es: 'Xenova/opus-mt-en-es', fr: 'Xenova/opus-mt-en-fr', de: 'Xenova/opus-mt-en-de', it: 'Xenova/opus-mt-en-it', ru: 'Xenova/opus-mt-en-ru', zh: 'Xenova/opus-mt-en-zh', ar: 'Xenova/opus-mt-en-ar', ja: 'Xenova/opus-mt-en-jap' };
+
+  function sourceLang(text) {
+    const v = $('lang').value;
+    if (WHISPER2ISO[v]) return WHISPER2ISO[v];
+    const w = ' ' + text.toLowerCase().replace(/[^\p{L}\s]/gu, ' ') + ' ';
+    const count = (list) => list.reduce((n, x) => n + (w.split(' ' + x + ' ').length - 1), 0);
+    const scores = {
+      es: count(['que', 'el', 'los', 'por', 'una', 'con', 'para', 'es', 'del', 'pero']),
+      en: count(['the', 'and', 'is', 'to', 'of', 'that', 'it', 'you', 'with', 'for']),
+      pt: count(['não', 'uma', 'com', 'para', 'você', 'é', 'os', 'mas', 'muito', 'isso']),
+      fr: count(['le', 'les', 'est', 'et', 'des', 'une', 'pas', 'vous', 'nous', 'avec']),
+      it: count(['il', 'che', 'non', 'di', 'per', 'una', 'sono', 'gli', 'questo', 'anche']),
+      de: count(['der', 'die', 'und', 'ist', 'nicht', 'das', 'ich', 'mit', 'sie', 'ein']),
+    };
+    if (/[一-鿿]/.test(text)) return 'zh';
+    if (/[぀-ヿ]/.test(text)) return 'ja';
+    if (/[가-힯]/.test(text)) return 'ko';
+    if (/[؀-ۿ]/.test(text)) return 'ar';
+    if (/[Ѐ-ӿ]/.test(text)) return 'ru';
+    return Object.entries(scores).sort((a, b) => b[1] - a[1])[0][0];
+  }
+
+  // 1) Traductor integrado del navegador (Chrome/Edge, en el equipo)
+  const nativeTr = {};
+  async function nativeTranslator(src, tgt) {
+    if (!('Translator' in self)) return null;
+    const k = src + '>' + tgt;
+    if (nativeTr[k]) return nativeTr[k];
+    const av = await Translator.availability({ sourceLanguage: src, targetLanguage: tgt });
+    if (av === 'unavailable') return null;
+    nativeTr[k] = await Translator.create({
+      sourceLanguage: src, targetLanguage: tgt,
+      monitor(m) { m.addEventListener('downloadprogress', (e) => { $('detail').textContent = `Descargando el traductor: ${Math.round(e.loaded * 100)} %`; }); },
+    });
+    return nativeTr[k];
+  }
+  // Preparar el traductor en cuanto el usuario elige idioma (el navegador lo exige tras un clic)
+  $('target').addEventListener('change', () => {
+    store.set('vc-target', $('target').value);
+    const t = $('target').value, src = WHISPER2ISO[$('lang').value] || 'es';
+    if (t && t !== src) nativeTranslator(src, t).catch(() => {});
+  });
+  { const v = store.get('vc-target'); if (v != null && [...$('target').options].some((o) => o.value === v)) $('target').value = v; }
+
+  // 2) Modelos abiertos dentro del navegador (pasando por inglés si hace falta)
+  function workerTranslate(texts, models) {
+    if (!state.worker) state.worker = new Worker('js/worker.js', { type: 'module' });
+    const w = state.worker, prev = w.onmessage;
+    return new Promise((res, rej) => {
+      w.onmessage = (ev) => {
+        const m = ev.data;
+        if (m.type === 'tr-download') $('detail').textContent = `Descargando el traductor: ${Math.round(m.progress * 100)} %`;
+        else if (m.type === 'tr-progress') { $('detail').textContent = `Traduciendo: ${Math.round(m.progress * 100)} %`; bar(m.progress); }
+        else if (m.type === 'tr-done') { w.onmessage = prev; res(m.texts); }
+        else if (m.type === 'tr-error') { w.onmessage = prev; rej(new Error(m.message)); }
+      };
+      w.postMessage({ type: 'translate', texts, models });
+    });
+  }
+
+  async function translateTexts(texts, src, tgt) {
+    try {
+      const nt = await nativeTranslator(src, tgt);
+      if (nt) { const out = []; for (let i = 0; i < texts.length; i++) { out.push(await nt.translate(texts[i])); bar((i + 1) / texts.length); } return out; }
+    } catch {}
+    const models = [];
+    if (src !== 'en') { if (!TO_EN[src]) throw new Error(`no hay traductor sin conexión desde el ${LNAME[src] || src}`); models.push(TO_EN[src]); }
+    if (tgt !== 'en') { if (!FROM_EN[tgt]) throw new Error(`para traducir al ${LNAME[tgt]} usa Chrome o Edge, o activa la redacción con IA`); models.push(FROM_EN[tgt]); }
+    // Agrupar frases para que cada petición sea de tamaño razonable
+    const groups = [], map = [];
+    let buf = [], len = 0;
+    texts.forEach((t, i) => { buf.push(i); len += t.length; if (len > 350) { groups.push(buf); buf = []; len = 0; } });
+    if (buf.length) groups.push(buf);
+    const joined = groups.map((g) => g.map((i) => texts[i]).join(' '));
+    const out = await workerTranslate(joined, models);
+    const res = new Array(texts.length).fill('');
+    groups.forEach((g, k) => { res[g[0]] = out[k]; });
+    return res;
+  }
+
   /* ---------- Redacción local (sin internet) ---------- */
-  const STOP = new Set('a al algo algunos ante antes aquí así aunque bien bueno cada casi como con contra cual cuando de del desde donde dos el ella ellas ellos en entonces entre era eran es esa esas ese eso esos esta estaba estamos están estar este esto estos estoy fue fueron ha había han hasta hay la las le les lo los más me mi mis mismo mucho muy nada ni no nos nosotros o otra otro otros para pero poco por porque pues que qué quien se sea según ser si sí sido sin sobre solo son su sus también tan tanto te tenemos tener tengo ti tiene tienen todo todos tu tus un una uno unos usted ustedes va vamos van ver vez y ya yo creo cosa cosas hacer hace digamos hecho puede pueden tenía va voy mira oye gracias claro vale okay ok cómo dónde cuándo quién cuál cual algún alguna buenos días the and of to is in it that you this for are was'.split(' '));
+  const STOP = new Set('about would could should there their they have been were what when will just like really know think going yeah well also into from your which more some then them very a al algo algunos ante antes aquí así aunque bien bueno cada casi como con contra cual cuando de del desde donde dos el ella ellas ellos en entonces entre era eran es esa esas ese eso esos esta estaba estamos están estar este esto estos estoy fue fueron ha había han hasta hay la las le les lo los más me mi mis mismo mucho muy nada ni no nos nosotros o otra otro otros para pero poco por porque pues que qué quien se sea según ser si sí sido sin sobre solo son su sus también tan tanto te tenemos tener tengo ti tiene tienen todo todos tu tus un una uno unos usted ustedes va vamos van ver vez y ya yo creo cosa cosas hacer hace digamos hecho puede pueden tenía va voy mira oye gracias claro vale okay ok cómo dónde cuándo quién cuál cual algún alguna buenos días the and of to is in it that you this for are was'.split(' '));
 
   const HES = '(?:e+h+m*|e+m+|m+h*m+|hmm+|u+m+|a+h+)';
   function cleanText(t) {
@@ -293,7 +397,7 @@
 
   const words = (s) => (s.toLowerCase().match(/[\p{L}\d]+/gu) || []);
 
-  function localWrite(raw) {
+  function localWrite(raw, lang) {
     const text = cleanText(raw);
     const sents = sentencesOf(text);
     // Frecuencias de palabras con significado
@@ -328,7 +432,7 @@
     const topics = top.slice(0, 8).filter((x) => x[1] > 1).map((x) => x[0]);
     const facts = sents.filter((s) => /\d|\b(lunes|martes|miércoles|jueves|viernes|sábado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|mañana|pasado mañana|próxima semana)\b|%|\$|€|euros|pesos|dólares/iu.test(s)).slice(0, 8).map(shorten);
     const tt = topics.filter((w) => !proper.has(w)).slice(0, 3);
-    const title = tt.length ? 'Sobre ' + (tt.length > 1 ? tt.slice(0, -1).join(', ') + ' y ' + tt[tt.length - 1] : tt[0]) : 'Transcripción';
+    const title = !tt.length ? 'Transcripción' : (!lang || lang === 'es') ? 'Sobre ' + (tt.length > 1 ? tt.slice(0, -1).join(', ') + ' y ' + tt[tt.length - 1] : tt[0]) : cap(tt.join(' · '));
     return { title, summary: sumSet.map((x) => x.s).join(' '), points: pts, topics, facts, paragraphs: paras };
   }
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -340,8 +444,8 @@
   }
 
   /* ---------- Redacción con IA (opcional, Claude) ---------- */
-  async function aiWrite(raw, key) {
-    const prompt = `Eres un editor profesional. Recibes la transcripción automática de un audio (puede tener errores de reconocimiento, muletillas y repeticiones). Devuelve SOLO un JSON válido, en el mismo idioma del audio, con esta forma:
+  async function aiWrite(raw, key, target) {
+    const prompt = `Eres un editor profesional. Recibes la transcripción automática de un audio (puede tener errores de reconocimiento, muletillas y repeticiones). Devuelve SOLO un JSON válido, ${target ? 'con TODO el contenido traducido al ' + target + ' (traducción natural y fiel, no literal)' : 'en el mismo idioma del audio'}, con esta forma:
 {"title":"título breve y descriptivo","summary":"resumen de 3 a 5 frases","points":["punto clave", "..."],"topics":["tema", "..."],"facts":["cifra, fecha, nombre o acuerdo concreto mencionado", "..."],"paragraphs":["párrafo del texto completo bien redactado", "..."]}
 En "paragraphs" reescribe TODO el contenido con buena ortografía, puntuación y párrafos claros, sin muletillas ni repeticiones, sin inventar nada y sin omitir información. Corrige palabras mal reconocidas solo cuando el contexto lo deje claro.
 
@@ -373,6 +477,8 @@ Transcripción:
     $('topics').innerHTML = r.topics.length ? r.topics.map((t) => `<span>${esc(t)}</span>`).join('') : '<span>General</span>';
     $('facts').innerHTML = r.facts.map((f) => `<li>${esc(f)}</li>`).join('');
     $('clean').innerHTML = `<h3>${esc(r.title)}</h3>` + r.paragraphs.map((p) => `<p>${esc(p)}</p>`).join('');
+    $('t-original').hidden = !r.original;
+    $('original').innerHTML = r.original ? `<h3>Texto original (${esc(LNAME[r.src] || r.src)})</h3>` + r.original.map((p) => `<p>${esc(p)}</p>`).join('') : '';
     $('timeline').innerHTML = r.chunks.map((c) => `<li><button type="button" data-t="${Number(c.start) || 0}">${fmtTime(c.start)}</button><span>${esc(c.text)}</span></li>`).join('');
     $('resultado').hidden = false;
     selectTab('t-resumen');
@@ -388,16 +494,17 @@ Transcripción:
   function selectTab(id) { tabs.forEach((t) => { const on = t.id === id; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; }); }
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => selectTab(t.id));
-    t.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; selectTab(n.id); n.focus(); } });
+    t.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { const vis = tabs.filter((x) => !x.hidden), k = vis.indexOf(t); const n = vis[(k + d + vis.length) % vis.length]; selectTab(n.id); n.focus(); } });
   });
 
   /* ---------- Exportar ---------- */
   function currentParagraphs() { return [...$('clean').querySelectorAll('p')].map((p) => p.textContent.trim()).filter(Boolean); }
   function asMarkdown() {
     const r = state.result; if (!r) return '';
-    return `# ${r.title}\n\n_Archivo: ${r.name} · Duración: ${fmtDur(r.duration)}_\n\n## Resumen\n\n${r.summary}\n\n## Puntos clave\n\n${r.points.map((p) => '- ' + p).join('\n')}\n\n` +
+    return `# ${r.title}\n\n_Archivo: ${r.name} · Duración: ${fmtDur(r.duration)}${r.original ? ' · Traducido del ' + (LNAME[r.src] || r.src) + ' al ' + LNAME[r.tgt] : ''}_\n\n## Resumen\n\n${r.summary}\n\n## Puntos clave\n\n${r.points.map((p) => '- ' + p).join('\n')}\n\n` +
       (r.facts.length ? `## Cifras, fechas y datos\n\n${r.facts.map((p) => '- ' + p).join('\n')}\n\n` : '') +
-      (r.topics.length ? `**Temas:** ${r.topics.join(', ')}\n\n` : '') + `## Texto completo\n\n${currentParagraphs().join('\n\n')}\n`;
+      (r.topics.length ? `**Temas:** ${r.topics.join(', ')}\n\n` : '') + `## Texto completo${r.original ? ' (' + LNAME[r.tgt] + ')' : ''}\n\n${currentParagraphs().join('\n\n')}\n` +
+      (r.original ? `\n## Texto original (${LNAME[r.src] || r.src})\n\n${r.original.join('\n\n')}\n` : '');
   }
   function asText() { return asMarkdown().replace(/^#+\s*/gm, '').replace(/\*\*|_/g, ''); }
   function asSrt() {

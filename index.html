@@ -23,7 +23,7 @@
     <section class="band hero" id="inicio">
       <div class="wrap">
         <h1>Sube un audio y recibe el texto bien redactado</h1>
-        <p class="lead">Transcripción, resumen, puntos clave y cifras importantes, listos para copiar.</p>
+        <p class="lead">Transcripción, resumen, puntos clave y traducción a otros idiomas, listos para copiar.</p>
 
         <div class="modes" role="tablist" aria-label="Modo">
           <button role="tab" class="mode" id="m-subir" aria-selected="true" aria-controls="drop">Subir audio</button>
@@ -80,6 +80,23 @@
               <option value="onnx-community/whisper-small">Alta · descarga 250 MB</option>
             </select>
           </label>
+          <label class="field">
+            <span>Entregar el texto en</span>
+            <select id="target">
+              <option value="" selected>El mismo idioma del audio</option>
+              <option value="es">Español</option>
+              <option value="en">Inglés</option>
+              <option value="fr">Francés</option>
+              <option value="pt">Portugués</option>
+              <option value="it">Italiano</option>
+              <option value="de">Alemán</option>
+              <option value="zh">Chino</option>
+              <option value="ja">Japonés</option>
+              <option value="ko">Coreano</option>
+              <option value="ar">Árabe</option>
+              <option value="ru">Ruso</option>
+            </select>
+          </label>
           <details class="field ai" id="ai-box">
             <summary>Redacción con IA <em>opcional</em></summary>
             <p>Con una clave de la API de Claude el texto se redacta como lo haría una persona. Sin clave, VozClara redacta en tu navegador.</p>
@@ -134,6 +151,7 @@
           <button role="tab" aria-selected="true" aria-controls="p-resumen" id="t-resumen">Resumen</button>
           <button role="tab" aria-selected="false" aria-controls="p-texto" id="t-texto">Texto redactado</button>
           <button role="tab" aria-selected="false" aria-controls="p-tiempos" id="t-tiempos">Con marcas de tiempo</button>
+          <button role="tab" aria-selected="false" aria-controls="p-original" id="t-original" hidden>Texto original</button>
         </div>
 
         <div class="panel" role="tabpanel" id="p-resumen" aria-labelledby="t-resumen">
@@ -158,6 +176,10 @@
         <div class="panel" role="tabpanel" id="p-texto" aria-labelledby="t-texto" hidden>
           <div class="doc" id="clean" contenteditable="true" spellcheck="true"></div>
           <p class="hint">Puedes editar el texto directamente antes de copiarlo.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-original" aria-labelledby="t-original" hidden>
+          <div class="doc" id="original"></div>
         </div>
 
         <div class="panel" role="tabpanel" id="p-tiempos" aria-labelledby="t-tiempos" hidden>

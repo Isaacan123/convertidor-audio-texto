@@ -58,8 +58,41 @@ function split(audio) {
   return out;
 }
 
+const mt = {};
+async function translate(texts, models) {
+  let cur = texts;
+  for (let m = 0; m < models.length; m++) {
+    if (!mt[models[m]]) {
+      const files = {};
+      mt[models[m]] = await pipeline('translation', models[m], {
+        dtype: 'q8', device: 'wasm',
+        progress_callback: (p) => {
+          if (p.status === 'progress' && p.file) {
+            files[p.file] = { l: p.loaded || 0, t: p.total || 0 };
+            let L = 0, T = 0; for (const f of Object.values(files)) { L += f.l; T += f.t; }
+            postMessage({ type: 'tr-download', progress: T ? L / T : 0 });
+          }
+        },
+      });
+    }
+    const t = mt[models[m]], out = [];
+    for (let i = 0; i < cur.length; i++) {
+      const r = await t(cur[i], { max_new_tokens: 400 });
+      out.push(((Array.isArray(r) ? r[0] : r).translation_text || '').trim());
+      postMessage({ type: 'tr-progress', progress: (m + (i + 1) / cur.length) / models.length });
+    }
+    cur = out;
+  }
+  return cur;
+}
+
 self.onmessage = async (ev) => {
   const { type, audio, model, language } = ev.data || {};
+  if (type === 'translate') {
+    try { postMessage({ type: 'tr-done', texts: await translate(ev.data.texts, ev.data.models) }); }
+    catch (err) { postMessage({ type: 'tr-error', message: String((err && err.message) || err) }); }
+    return;
+  }
   if (type !== 'run') return;
   try {
     const files = {};
